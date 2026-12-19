@@ -1,0 +1,72 @@
+name: Sign IPA With Own Certificate
+
+# Optional alternative to on-device signing with ESign: re-signs the unsigned
+# IPA in CI using YOUR certificate, so the artifact comes out ready to install.
+#
+# Required repository secrets (Settings > Secrets and variables > Actions):
+#   SIGNING_CERT_P12_BASE64               base64 of your .p12 certificate
+#   SIGNING_CERT_PASSWORD                 password of the .p12
+#   SIGNING_PROVISIONING_PROFILE_BASE64   base64 of your .mobileprovision
+# Optional:
+#   KEYCHAIN_PASSWORD                     password for the temporary CI keychain
+#
+# Use a Development or Ad Hoc profile whose App ID matches the bundle ID and
+# whose entitlements include the app group (default group.io.github.ddr_ai.mkv2mp4).
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_ref:
+        description: "Release tag containing mkv2mp4-unsigned.ipa, or 'latest'"
+        required: true
+        default: "latest"
+      bundle_id:
+        description: "Optional: rewrite the bundle ID while signing (must match your profile)"
+        required: false
+        default: ""
+
+jobs:
+  sign:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Verify signing secrets are configured
+        env:
+          CERT: ${{ secrets.SIGNING_CERT_P12_BASE64 }}
+          CERT_PASSWORD: ${{ secrets.SIGNING_CERT_PASSWORD }}
+          PROFILE: ${{ secrets.SIGNING_PROVISIONING_PROFILE_BASE64 }}
+        run: |
+          if [ -z "$CERT" ] || [ -z "$CERT_PASSWORD" ] || [ -z "$PROFILE" ]; then
+            echo "Missing secrets. Add SIGNING_CERT_P12_BASE64, SIGNING_CERT_PASSWORD and SIGNING_PROVISIONING_PROFILE_BASE64 under Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+
+      - name: Download unsigned IPA from release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/ipa"
+          if [ "${{ inputs.source_ref }}" = "latest" ]; then
+            gh release download --pattern 'mkv2mp4-unsigned.ipa' --dir "$RUNNER_TEMP/ipa" --clobber
+          else
+            gh release download "${{ inputs.source_ref }}" --pattern 'mkv2mp4-unsigned.ipa' --dir "$RUNNER_TEMP/ipa" --clobber
+          fi
+
+      - name: Re-sign IPA with your certificate
+        env:
+          SIGNING_CERT_P12_BASE64: ${{ secrets.SIGNING_CERT_P12_BASE64 }}
+          SIGNING_CERT_PASSWORD: ${{ secrets.SIGNING_CERT_PASSWORD }}
+          SIGNING_PROVISIONING_PROFILE_BASE64: ${{ secrets.SIGNING_PROVISIONING_PROFILE_BASE64 }}
+          KEYCHAIN_PASSWORD: ${{ secrets.KEYCHAIN_PASSWORD }}
+          BUNDLE_ID_OVERRIDE: ${{ inputs.bundle_id }}
+        run: |
+          bash Scripts/resign-ipa.sh \
+            "$RUNNER_TEMP/ipa/mkv2mp4-unsigned.ipa" \
+            "$RUNNER_TEMP/mkv2mp4-signed.ipa"
+
+      - name: Upload signed IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: mkv2mp4-signed-ipa
+          path: ${{ runner.temp }}/mkv2mp4-signed.ipa
