@@ -1,0 +1,30 @@
+name: Build & Test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build-test:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Build and run tests
+        run: |
+          xcodebuild -project mkv2mp4.xcodeproj -scheme mkv2mp4 \
+            -destination 'platform=iOS Simulator,name=iPhone 16,OS=latest' \
+            build test
+
+      - name: SwiftLint
+        continue-on-error: true
+        run: |
+          brew install swiftlint
+          swiftlint lint --strict
