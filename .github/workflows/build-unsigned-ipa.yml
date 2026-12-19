@@ -1,0 +1,71 @@
+name: Build Unsigned IPA
+
+# Produces an UNSIGNED IPA, ready to be signed on your iPhone with ESign (or
+# Sideloadly / AltStore / SideStore / Feather) using your own .p12 certificate
+# and .mobileprovision profile. See README > Sideloading.
+#
+# Run manually from the Actions tab, or push a tag like `v1.0.0` to attach the
+# IPA to a GitHub Release automatically.
+
+on:
+  workflow_dispatch:
+    inputs:
+      bundle_id:
+        description: "Bundle ID matching the App ID in your signing certificate's provisioning profile"
+        required: true
+        default: "io.github.ddr_ai.mkv2mp4"
+  push:
+    tags:
+      - "v*"
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Apply custom bundle ID
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          NEW_ID="${{ inputs.bundle_id }}"
+          if [ "$NEW_ID" != "io.github.ddr_ai.mkv2mp4" ]; then
+            grep -rl 'group.io.github.ddr_ai.mkv2mp4' . --exclude-dir=.git | xargs sed -i '' "s/group\.io\.github\.ddr_ai\.mkv2mp4/group.$NEW_ID/g"
+            grep -rl 'io.github.ddr_ai.mkv2mp4' . --exclude-dir=.git | xargs sed -i '' "s/io\.github\.ddr_ai\.mkv2mp4/$NEW_ID/g"
+          fi
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Build device app without signing
+        run: |
+          xcodebuild -project mkv2mp4.xcodeproj -scheme mkv2mp4 \
+            -configuration Release -sdk iphoneos \
+            -derivedDataPath "$RUNNER_TEMP/build" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            build
+
+      - name: Package unsigned IPA
+        run: |
+          PRODUCTS="$RUNNER_TEMP/build/Build/Products/Release-iphoneos"
+          mkdir -p "$RUNNER_TEMP/package/Payload"
+          cp -R "$PRODUCTS/mkv2mp4.app" "$RUNNER_TEMP/package/Payload/"
+          cd "$RUNNER_TEMP/package"
+          zip -qry "$RUNNER_TEMP/mkv2mp4-unsigned.ipa" Payload
+
+      - name: Upload unsigned IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: mkv2mp4-unsigned-ipa
+          path: ${{ runner.temp }}/mkv2mp4-unsigned.ipa
+
+      - name: Attach IPA to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" "$RUNNER_TEMP/mkv2mp4-unsigned.ipa" \
+            --title "$GITHUB_REF_NAME" --generate-notes 2>/dev/null || \
+          gh release upload "$GITHUB_REF_NAME" "$RUNNER_TEMP/mkv2mp4-unsigned.ipa" --clobber
