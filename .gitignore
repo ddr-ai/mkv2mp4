@@ -1,0 +1,22 @@
+# Generated Xcode project (regenerate with: `xcodegen generate`)
+mkv2mp4.xcodeproj/
+*.xcworkspace/
+
+# Build output
+build/
+DerivedData/
+Payload/
+*.ipa
+*.app
+.ffmpeg-build/
+.ffmpeg-src/
+
+# macOS / IDE noise
+.DS_Store
+xcuserdata/
+*.xcuserstate
+.swiftpm/
+
+# Vendored FFmpeg binaries stay local by default.
+# To include FFmpeg in CI builds, force-add it: git add -f Vendor/
+Vendor/
