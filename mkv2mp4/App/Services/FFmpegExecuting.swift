@@ -63,10 +63,10 @@ import FFmpegKit
 /// Async callbacks keep probing and conversion off the caller's thread.
 final class FFmpegKitExecutor: FFmpegExecuting {
     func probe(file: URL) async throws -> MediaInfo {
-        let command = "-v error -show_streams -show_format -of json " + Self.quote(file.path)
+        let arguments = ["-v", "error", "-show_streams", "-show_format", "-of", "json", file.path]
         return try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<MediaInfo, Error>) in
-            FFprobeKit.executeAsync(
-                command,
+            FFprobeKit.executeWithArgumentsAsync(
+                arguments,
                 withCompleteCallback: { session in
                     guard
                         let output = session.getOutput(),
@@ -96,10 +96,9 @@ final class FFmpegKitExecutor: FFmpegExecuting {
         duration: TimeInterval?,
         onProgress: @escaping (Double) -> Void
     ) async throws {
-        let command = arguments.map(Self.quote).joined(separator: " ")
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-            FFmpegKit.executeAsync(
-                command,
+            FFmpegKit.executeWithArgumentsAsync(
+                arguments,
                 withCompleteCallback: { session in
                     let returnCode = session.getReturnCode()
                     if ReturnCode.isSuccess(returnCode) {
@@ -127,9 +126,5 @@ final class FFmpegKitExecutor: FFmpegExecuting {
         FFmpegKit.cancel()
     }
 
-    /// FFmpegKit parses one command string, so quote every argument.
-    private static func quote(_ argument: String) -> String {
-        "'" + argument.replacingOccurrences(of: "'", with: "'\\''") + "'"
-    }
 }
 #endif

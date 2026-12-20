@@ -18,6 +18,9 @@ jobs:
       - name: Generate Xcode project
         run: xcodegen generate
 
+      - name: Resolve Swift packages
+        run: xcodebuild -project mkv2mp4.xcodeproj -scheme mkv2mp4 -resolvePackageDependencies
+
       - name: Select available iPhone simulator
         id: simulator
         run: |

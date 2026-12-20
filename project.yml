@@ -10,7 +10,7 @@ settings:
     CURRENT_PROJECT_VERSION: "1"
     MARKETING_VERSION: "1.0.0"
 packages:
-  FFmpegKitNext:
+  FFmpegKit:
     url: https://github.com/thalesfp/ffmpegkit-apple
     exactVersion: "9.0.3"
 
@@ -23,7 +23,7 @@ targets:
     dependencies:
       - target: mkv2mp4ShareExtension
         embed: true
-      - package: FFmpegKitNext
+      - package: FFmpegKit
         product: FFmpegKit
     entitlements:
       path: mkv2mp4/App/mkv2mp4.entitlements

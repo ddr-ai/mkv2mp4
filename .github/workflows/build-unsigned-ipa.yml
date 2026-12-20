@@ -39,6 +39,9 @@ jobs:
       - name: Generate Xcode project
         run: xcodegen generate
 
+      - name: Resolve Swift packages
+        run: xcodebuild -project mkv2mp4.xcodeproj -scheme mkv2mp4 -resolvePackageDependencies
+
       - name: Build device app without signing
         run: |
           xcodebuild -project mkv2mp4.xcodeproj -scheme mkv2mp4 \
