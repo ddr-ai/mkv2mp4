@@ -68,6 +68,12 @@ final class FFmpegKitExecutor: FFmpegExecuting {
             FFprobeKit.executeWithArgumentsAsync(
                 arguments,
                 withCompleteCallback: { session in
+                    guard let session = session else {
+                        continuation.resume(
+                            throwing: FFmpegError.probeFailed("FFprobe returned no session")
+                        )
+                        return
+                    }
                     guard
                         let output = session.getOutput(),
                         ReturnCode.isSuccess(session.getReturnCode())
@@ -100,6 +106,12 @@ final class FFmpegKitExecutor: FFmpegExecuting {
             FFmpegKit.executeWithArgumentsAsync(
                 arguments,
                 withCompleteCallback: { session in
+                    guard let session = session else {
+                        continuation.resume(
+                            throwing: FFmpegError.executionFailed("FFmpeg returned no session")
+                        )
+                        return
+                    }
                     let returnCode = session.getReturnCode()
                     if ReturnCode.isSuccess(returnCode) {
                         continuation.resume()
@@ -113,7 +125,7 @@ final class FFmpegKitExecutor: FFmpegExecuting {
                 },
                 withLogCallback: nil,
                 withStatisticsCallback: { statistics in
-                    guard let duration = duration, duration > 0 else { return }
+                    guard let statistics = statistics, let duration = duration, duration > 0 else { return }
                     let time = statistics.getTime()
                     let fraction = min(1.0, max(0.0, time / (duration * 1000.0)))
                     onProgress(fraction)
