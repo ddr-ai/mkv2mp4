@@ -18,6 +18,9 @@ jobs:
       - name: Generate Xcode project
         run: xcodegen generate
 
+      - name: Verify Photos add-only usage description
+        run: /usr/libexec/PlistBuddy -c 'Print :NSPhotoLibraryAddUsageDescription' mkv2mp4/App/Info.plist
+
       - name: Resolve Swift packages
         run: xcodebuild -project mkv2mp4.xcodeproj -scheme mkv2mp4 -resolvePackageDependencies
 

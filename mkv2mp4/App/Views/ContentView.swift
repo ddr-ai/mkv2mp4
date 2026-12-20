@@ -1,6 +1,5 @@
 import SwiftUI
 import SwiftData
-import Photos
 
 struct ContentView: View {
     @EnvironmentObject private var queue: QueueManager
@@ -11,6 +10,9 @@ struct ContentView: View {
     @State private var showHistory = false
     @State private var exportURL: URL?
     @State private var photosWarningURL: URL?
+    @State private var showPhotosResult = false
+    @State private var photosResultTitle = ""
+    @State private var photosResultMessage = ""
 
     var body: some View {
         NavigationStack {
@@ -83,16 +85,22 @@ struct ContentView: View {
                 set: { if !$0 { photosWarningURL = nil } }
             )) {
                 Button("Save") {
-                    if let url = photosWarningURL {
+                    let url = photosWarningURL
+                    photosWarningURL = nil
+                    if let url = url {
                         saveToPhotos(url)
                     }
-                    photosWarningURL = nil
                 }
                 Button("Cancel", role: .cancel) {
                     photosWarningURL = nil
                 }
             } message: {
                 Text("Photos may strip soft subtitle tracks. Use Files export if you need to keep subtitles toggleable.")
+            }
+            .alert(photosResultTitle, isPresented: $showPhotosResult) {
+                Button("OK") { showPhotosResult = false }
+            } message: {
+                Text(photosResultMessage)
             }
             .onAppear {
                 queue.modelContext = modelContext
@@ -102,13 +110,16 @@ struct ContentView: View {
     }
 
     private func saveToPhotos(_ url: URL) {
-        PHPhotoLibrary.requestAuthorization { status in
-            guard status == .authorized || status == .limited else { return }
-            PHPhotoLibrary.shared().performChanges {
-                PHAssetChangeRequest.creationRequestForAssetFromVideo(atFileURL: url)
-            } completionHandler: { _, _ in
-                // The system shows the save result in Photos.
+        Task { @MainActor in
+            do {
+                try await PhotoLibraryService.saveVideo(at: url)
+                photosResultTitle = "Saved to Photos"
+                photosResultMessage = "The converted video was added to your photo library."
+            } catch {
+                photosResultTitle = "Could not save to Photos"
+                photosResultMessage = error.localizedDescription
             }
+            showPhotosResult = true
         }
     }
 }

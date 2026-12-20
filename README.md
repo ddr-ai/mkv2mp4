@@ -34,8 +34,8 @@ their original timestamps, so they stay aligned with the dialogue.
   (LOSSLESS / SELECTIVE RE-ENCODE / DECISION NEEDED)
 - Import from the Files app (multi-select) and from any app's share sheet
   (Share Extension → app-group inbox)
-- Export to Files, or save to Photos (with a warning that Photos may strip
-  soft subtitle tracks)
+- Export to Files, or save to Photos with add-only permission and visible
+  success/error feedback (Photos may strip soft subtitle tracks)
 - Conversion history (SwiftData) with lossless/sync-verified status
 - Settings: video encoder, quality/bitrate, audio mode (AAC/ALAC) and bitrate, image
   subtitle policy
@@ -52,11 +52,12 @@ mkv2mp4/
       ConversionArgumentBuilder.swift ffmpeg argument construction (no timestamp offsets)
       VerificationService.swift       post-conversion sync verification
       FFmpegExecuting.swift           FFmpeg abstraction + async FFmpegKitNext executor
+      PhotoLibraryService.swift         add-only Photos authorization + video import
       QueueManager.swift              sequential batch queue
       SharedInbox.swift               share-extension inbox
     Views/                        SwiftUI: queue, settings, history, document picker
   ShareExtension/               share sheet target
-  Tests/                        engine, argument, verification, and FFprobe integration tests
+  Tests/                        engine, argument, verification, FFprobe, and Photos tests
 Scripts/
   resign-ipa.sh                 re-signs an unsigned IPA with your own certificate
   build-ffmpeg.sh               optional raw-FFmpeg source-build template
@@ -163,6 +164,7 @@ The signing logic lives in `Scripts/resign-ipa.sh`, which also works locally.
   with the same profile.
 - Development/Ad Hoc profile, not App Store.
 - Device runs iOS 18 or later.
+- If Photos saving was denied, enable Settings → mkv2mp4 → Photos → Add Photos Only.
 - Free Apple ID certificates expire after 7 days (paid development
   certificates last 1 year); re-sign and reinstall when they expire.
 
@@ -175,7 +177,8 @@ The signing logic lives in `Scripts/resign-ipa.sh`, which also works locally.
 - **PGS/VobSub image subtitles** cannot be soft MP4 tracks; burn-in re-encodes
   the video stream (audio still copies).
 - **Photos may strip soft subtitle tracks.** Use Files export to keep
-  subtitles toggleable.
+  subtitles toggleable. Saving uses add-only permission; denials and importer
+  errors are shown in the app instead of failing silently.
 - **Background conversion** is not yet wired to BGTaskScheduler; keep the app
   in the foreground during long conversions.
 - CI and on-device conversion still need validation with your provisioning

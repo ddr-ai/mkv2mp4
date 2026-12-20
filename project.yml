@@ -34,7 +34,7 @@ targets:
         UILaunchScreen: {}
         UIFileSharingEnabled: true
         LSSupportsOpeningDocumentsInPlace: true
-        NSPhotoLibraryAddUsageDescription: "mkv2mp4 saves converted videos to your photo library when you choose."
+        NSPhotoLibraryAddUsageDescription: "mkv2mp4 adds converted videos to your photo library when you choose. It does not read your existing photos."
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: io.github.ddr_ai.mkv2mp4
