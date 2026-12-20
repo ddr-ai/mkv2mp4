@@ -105,7 +105,7 @@ struct ContentView: View {
         PHPhotoLibrary.requestAuthorization { status in
             guard status == .authorized || status == .limited else { return }
             PHPhotoLibrary.shared().performChanges {
-                PHAssetCreationRequest.forVideo(url)
+                PHAssetChangeRequest.creationRequestForAssetFromVideo(at: url)
             } completionHandler: { _, _ in
                 // The system shows the save result in Photos.
             }
