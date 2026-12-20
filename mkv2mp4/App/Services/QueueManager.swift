@@ -1,4 +1,5 @@
 import Foundation
+import Combine
 import SwiftData
 
 /// Sequential batch queue. One file converts at a time to keep memory and

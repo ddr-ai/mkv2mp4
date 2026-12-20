@@ -17,11 +17,46 @@ jobs:
       - name: Generate Xcode project
         run: xcodegen generate
 
+      - name: Select available iPhone simulator
+        id: simulator
+        run: |
+          udid=$(xcrun simctl list devices available | grep -m1 -E 'iPhone.*\([0-9A-F-]{36}\).*available' | sed -E 's/.*\(([0-9A-F-]{36})\).*/\1/' || true)
+          if [ -z "$udid" ]; then
+            echo "::error::No available iPhone simulator found"
+            xcrun simctl list devices available
+            exit 1
+          fi
+          echo "Using simulator $udid"
+          echo "udid=$udid" >> "$GITHUB_OUTPUT"
+
       - name: Build and run tests
         run: |
-          xcodebuild -project mkv2mp4.xcodeproj -scheme mkv2mp4 \
-            -destination 'platform=iOS Simulator,name=iPhone 16,OS=latest' \
-            build test
+          set -o pipefail
+          LOG="$RUNNER_TEMP/xcodebuild.log"
+          if ! xcodebuild -project mkv2mp4.xcodeproj -scheme mkv2mp4 \
+            -destination 'platform=iOS Simulator,id=${{ steps.simulator.outputs.udid }}' \
+            CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO \
+            build test 2>&1 | tee "$LOG"; then
+            echo "::error title=xcodebuild::Build or tests failed. Filtered diagnostics follow."
+            grep -E 'error:|fatal error:|Cannot find|No such module|Unable to find|not found|failed' "$LOG" > "$RUNNER_TEMP/xcodebuild-errors.txt" || true
+            head -n 40 "$RUNNER_TEMP/xcodebuild-errors.txt" | while IFS= read -r line; do
+              safe=${line//%/%25}
+              safe=${safe//$'\r'/%0D}
+              safe=${safe//$'\n'/%0A}
+              echo "::error title=xcodebuild::$safe"
+            done
+            echo "--- Last 80 log lines ---"
+            tail -n 80 "$LOG"
+            exit 1
+          fi
+
+      - name: Upload xcodebuild log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: xcodebuild-log
+          path: ${{ runner.temp }}/xcodebuild.log
+          if-no-files-found: ignore
 
       - name: SwiftLint
         continue-on-error: true

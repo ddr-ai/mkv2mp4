@@ -27,6 +27,7 @@ targets:
       path: mkv2mp4/App/Info.plist
       properties:
         CFBundleDisplayName: mkv2mp4
+        UILaunchScreen: {}
         UIFileSharingEnabled: true
         LSSupportsOpeningDocumentsInPlace: true
         NSPhotoLibraryAddUsageDescription: "mkv2mp4 saves converted videos to your photo library when you choose."
@@ -70,6 +71,8 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: io.github.ddr_ai.mkv2mp4Tests
+        TEST_HOST: $(BUILT_PRODUCTS_DIR)/mkv2mp4.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/mkv2mp4
+        BUNDLE_LOADER: $(TEST_HOST)
 schemes:
   mkv2mp4:
     build:

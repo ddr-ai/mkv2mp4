@@ -60,7 +60,7 @@ struct ContentView: View {
                 }
             }
             .sheet(isPresented: $showImporter) {
-                DocumentPicker(mode: .import, onPick: { urls in
+                DocumentPicker(mode: .importFiles, onPick: { urls in
                     queue.enqueue(urls: urls)
                 })
             }

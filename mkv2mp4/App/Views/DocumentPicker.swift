@@ -2,7 +2,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 enum DocumentPickerMode {
-    case `import`
+    case importFiles
     case export(URL)
 }
 
@@ -14,7 +14,7 @@ struct DocumentPicker: UIViewControllerRepresentable {
 
     func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
         switch mode {
-        case .import:
+        case .importFiles:
             let mkv = UTType(filenameExtension: "mkv") ?? .movie
             let picker = UIDocumentPickerViewController(
                 forOpeningContentTypes: [mkv, .movie, .audiovisualContent],
