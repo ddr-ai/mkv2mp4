@@ -17,6 +17,5 @@ xcuserdata/
 *.xcuserstate
 .swiftpm/
 
-# Vendored FFmpeg binaries stay local by default.
-# To include FFmpeg in CI builds, force-add it: git add -f Vendor/
+# Optional local/raw frameworks only. Normal builds resolve FFmpegKit remotely.
 Vendor/

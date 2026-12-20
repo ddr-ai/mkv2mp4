@@ -1,32 +1,22 @@
 #!/usr/bin/env bash
 #
-# STARTING POINT for building FFmpeg from source for iOS. Review before running:
-# toolchain paths and flags change between Xcode and FFmpeg releases.
+# OPTIONAL raw-FFmpeg source-build template. Normal app and CI builds resolve
+# the pinned FFmpegKit Swift package in project.yml; this script is not used.
 #
-# The app links FFmpeg through a small wrapper protocol
-# (mkv2mp4/App/Services/FFmpegExecuting.swift). Two supported routes:
-#
-#   1. RECOMMENDED: FFmpegKitNext (the continuation of the retired ffmpeg-kit)
-#      provides a ready-made `FFmpegKit` module for iOS. Build it from source
-#      following its own README, copy the resulting xcframework into Vendor/,
-#      uncomment the `framework:` line under the app target in project.yml,
-#      and run `xcodegen generate`. No Swift changes are needed.
-#   2. Build raw FFmpeg libraries yourself with a script like the one below,
-#      package them as an xcframework, and write your own FFmpegExecuting
-#      conformer (see FFmpegExecuting.swift for the interface).
-#
-# Tested shape: Xcode 16, FFmpeg 7.x, arm64. x264/libass need to be built
-# separately and pointed to with --extra-cflags/--extra-ldflags if you want
-# H.264 re-encoding and subtitle burn-in.
+# Use it only to build raw FFmpeg libraries yourself, package them as an
+# xcframework, and write your own FFmpegExecuting conformer. Review toolchain
+# paths and flags before running; they change between Xcode and FFmpeg releases.
+# The defaults below target FFmpeg 9.0.3 and iOS 18. The normal app uses
+# VideoToolbox, so x264/libx265 are not required for that integration.
 
 set -euo pipefail
 
-FFMPEG_VERSION="${FFMPEG_VERSION:-7.1}"
+FFMPEG_VERSION="${FFMPEG_VERSION:-9.0.3}"
 SRC="$PWD/.ffmpeg-src"
 BUILD="$PWD/.ffmpeg-build"
 PLATFORM="${PLATFORM:-iPhoneOS}"   # or iPhoneSimulator
 ARCH="${ARCH:-arm64}"
-MIN_IOS="17.0"
+MIN_IOS="18.0"
 
 SDK_PATH="$(xcrun --sdk "$PLATFORM" --show-sdk-path)"
 
@@ -66,4 +56,4 @@ echo "Built FFmpeg for $PLATFORM/$ARCH into $BUILD/$PLATFORM-$ARCH"
 echo "Next steps:"
 echo "  1. Repeat with PLATFORM=iPhoneSimulator"
 echo "  2. Combine both builds with xcodebuild -create-xcframework"
-echo "  3. Write an FFmpegExecuting conformer, or use route 1 (FFmpegKitNext) instead"
+echo "  3. Write an FFmpegExecuting conformer; normal builds use the remote FFmpegKit package"

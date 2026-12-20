@@ -22,7 +22,7 @@ their original timestamps, so they stay aligned with the dialogue.
 
 | Stream | Copy (lossless) | Re-encode only when required |
 | --- | --- | --- |
-| Video | H.264, HEVC, MPEG-4 Part 2 | VP8/VP9/AV1/Theora/MPEG-2/VC-1 → H.264 or HEVC (your choice, CRF 18 default) |
+| Video | H.264, HEVC, MPEG-4 Part 2 | VP8/VP9/AV1/Theora/MPEG-2/VC-1 → H.264 or HEVC using VideoToolbox (quality setting maps to bitrate) |
 | Audio | AAC, MP3, ALAC | AC-3/E-AC-3/DTS/FLAC/Vorbis/Opus/TrueHD → AAC 256k, or **ALAC** for lossless audio (Settings) |
 | Subtitles | SRT/ASS/SSA/VTT/text → `mov_text`, timing untouched | ASS styling is lost (MP4 limitation, warning shown) |
 | Image subtitles | _Not possible as soft MP4 tracks_ | PGS/VobSub: burn in, skip, or ask per file (Settings) |
@@ -37,7 +37,7 @@ their original timestamps, so they stay aligned with the dialogue.
 - Export to Files, or save to Photos (with a warning that Photos may strip
   soft subtitle tracks)
 - Conversion history (SwiftData) with lossless/sync-verified status
-- Settings: video encoder, CRF, audio mode (AAC/ALAC) and bitrate, image
+- Settings: video encoder, quality/bitrate, audio mode (AAC/ALAC) and bitrate, image
   subtitle policy
 
 ## Project layout
@@ -51,15 +51,15 @@ mkv2mp4/
       CompatibilityEngine.swift       pure lossless decision engine
       ConversionArgumentBuilder.swift ffmpeg argument construction (no timestamp offsets)
       VerificationService.swift       post-conversion sync verification
-      FFmpegExecuting.swift           FFmpeg abstraction + ffmpeg-kit executor + stub
+      FFmpegExecuting.swift           FFmpeg abstraction + async FFmpegKitNext executor
       QueueManager.swift              sequential batch queue
       SharedInbox.swift               share-extension inbox
     Views/                        SwiftUI: queue, settings, history, document picker
   ShareExtension/               share sheet target
-  Tests/                        unit tests for the engine, argument builder, verification
+  Tests/                        engine, argument, verification, and FFprobe integration tests
 Scripts/
   resign-ipa.sh                 re-signs an unsigned IPA with your own certificate
-  build-ffmpeg.sh               template for building FFmpeg from source for iOS
+  build-ffmpeg.sh               optional raw-FFmpeg source-build template
 .github/workflows/
   build-test.yml                build + unit tests + SwiftLint on every push/PR
   build-unsigned-ipa.yml        unsigned IPA for sideloading (manual run or tag)
@@ -68,47 +68,49 @@ Scripts/
 
 ## Building locally
 
-Requires macOS with Xcode 16+ and [XcodeGen](https://github.com/yonaskolb/XcodeGen):
+Requires macOS with Xcode 16+ and [XcodeGen](https://github.com/yonaskolb/XcodeGen). The pinned FFmpeg binary package requires **iOS 18 or later**.
 
 ```sh
 brew install xcodegen
 xcodegen generate
+xcodebuild -project mkv2mp4.xcodeproj -scheme mkv2mp4 -resolvePackageDependencies
 open mkv2mp4.xcodeproj
 ```
 
-The generated project is git-ignored; regenerate it any time with
-`xcodegen generate`. Minimum deployment target is iOS 17 (SwiftData).
+The generated project is git-ignored; regenerate it any time with `xcodegen generate`. Xcode resolves the remote Swift package automatically during a build, and the explicit resolve command is useful from Terminal and CI.
 
-## Enabling real conversions (FFmpeg)
+## FFmpeg integration (FFmpegKitNext + FFmpeg 9.0.3)
 
-AVFoundation cannot read MKV, so conversion needs FFmpeg. The app links it
-through the `FFmpegExecuting` protocol; without a vendored framework it builds
-and runs with a stub that explains what to do, and all engine tests still pass.
+AVFoundation cannot read MKV, so conversion uses FFmpeg through the `FFmpegExecuting` protocol. Normal app, test, and IPA builds link the remote package declared in `project.yml`; the stub executor is only a fallback for source configurations that deliberately omit the package.
 
-**ffmpeg-kit was retired in 2025 and its repository is now archived; prebuilt
-binaries are gone.** Two routes:
+- **Package:** [thalesfp/ffmpegkit-apple](https://github.com/thalesfp/ffmpegkit-apple), pinned to exact version `9.0.3`.
+- **Upstream:** [FFmpegKitNext](https://github.com/arthenica/ffmpeg-kit-next) `v9.0.2` with [FFmpeg](https://www.ffmpeg.org/) `n9.0.3`. FFmpegKitNext publishes source only; this third-party package supplies prebuilt SPM binary targets.
+- **Product and module:** add the `FFmpegKit` product and use `import ffmpegkit`.
+- **Platforms:** iOS 18+, arm64 devices and Apple Silicon simulators, using dynamic XCFrameworks.
+- **Enabled system frameworks:** AudioToolbox and VideoToolbox. The package does not include libx264 or libx265.
 
-1. **Recommended: FFmpegKitNext** (the official continuation of ffmpeg-kit,
-   same `FFmpegKit` module/API). Build it from source following its README,
-   then:
-   ```sh
-   cp -R path/to/FFmpegKit.xcframework Vendor/
-   # uncomment the `framework: Vendor/FFmpegKit.xcframework` line under the
-   # app target in project.yml
-   xcodegen generate
-   ```
-   No Swift changes needed; `FFmpegKitExecutor` activates automatically via
-   `canImport(FFmpegKit)`.
-2. **Raw FFmpeg**: use `Scripts/build-ffmpeg.sh` as a starting point, package
-   the libraries as an xcframework, and write your own `FFmpegExecuting`
-   conformer.
+`FFmpegExecuting.swift` uses the asynchronous argument-array APIs for both FFprobe and FFmpeg. Passing an argument array avoids command-string quoting problems with spaces and apostrophes in file paths. `FFmpegIntegrationTests` verifies that FFprobe is linked and executes: probing a missing file must return `.probeFailed`, not `.unavailable`.
 
-To make CI builds include FFmpeg, force-add the vendored framework (it is
-git-ignored by default): `git add -f Vendor/FFmpegKit.xcframework`.
+### VideoToolbox quality settings
 
-FFmpeg is LGPL v3.0 (GPL if built with `--enable-gpl`). This app uses the LGPL
-route; keep the attribution in Settings → About and honor the LGPL source-offer
-obligations when distributing.
+The package uses `h264_videotoolbox` and `hevc_videotoolbox`, not libx264/libx265. VideoToolbox on iOS does not support the CRF/qscale controls used by those software encoders, so `ConversionArgumentBuilder` emits `-b:v` instead. The existing CRF-style setting is mapped approximately as follows:
+
+- CRF 18 maps to 8000 kbps for H.264 or 4000 kbps for HEVC.
+- Every six-point decrease doubles the bitrate; every six-point increase halves it.
+- The result is clamped to 500–50000 kbps.
+- HEVC output is tagged `hvc1` for Apple-platform compatibility.
+
+Streams that are MP4-compatible are still stream-copied and do not use this bitrate setting.
+
+### Network security caveat
+
+**This prebuilt package lowers OpenSSL's TLS security level and disables TLS certificate verification by default.** The app currently imports local files only. Before adding HTTP(S) or other network inputs, re-enable certificate verification (for example, `-tls_verify 1` on HTTPS inputs) and review or rebuild the package without its TLS-weakening patches. See the package README and its `scripts/patch-tls-verify.sh` for the exact changes.
+
+### License and source
+
+FFmpegKitNext is licensed under LGPL 3.0 and FFmpeg under LGPL 2.1 or later. This bundle has no GPL components and uses dynamic frameworks, so the app can be relinked against a modified build. The upstream source and the package's build scripts are linked above. Retain the Settings attribution and comply with the applicable license and source-offer obligations when distributing the app.
+
+`Scripts/build-ffmpeg.sh` remains only as an optional starting point for a custom raw-FFmpeg build. It is not needed for the normal remote-package build and is not used by CI.
 
 ## CI workflows
 
@@ -160,7 +162,7 @@ The signing logic lives in `Scripts/resign-ipa.sh`, which also works locally.
 - Profile entitlements include the app group; the share extension is signed
   with the same profile.
 - Development/Ad Hoc profile, not App Store.
-- Device runs iOS 17 or later.
+- Device runs iOS 18 or later.
 - Free Apple ID certificates expire after 7 days (paid development
   certificates last 1 year); re-sign and reinstall when they expire.
 
@@ -176,5 +178,5 @@ The signing logic lives in `Scripts/resign-ipa.sh`, which also works locally.
   subtitles toggleable.
 - **Background conversion** is not yet wired to BGTaskScheduler; keep the app
   in the foreground during long conversions.
-- CI workflows and the signing script are untested until the first run; expect
-  to iterate on runner/Xcode versions.
+- CI and on-device conversion still need validation with your provisioning
+  profile and real MKV samples.
