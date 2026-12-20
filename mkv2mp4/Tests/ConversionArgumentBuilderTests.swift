@@ -104,7 +104,10 @@ final class ConversionArgumentBuilderTests: XCTestCase {
 
         XCTAssertTrue(joined.contains("-filter_complex"))
         XCTAssertTrue(joined.contains("overlay"))
-        XCTAssertTrue(joined.contains("-c:v:0 libx264"))
+        XCTAssertTrue(joined.contains("-c:v:0 h264_videotoolbox"))
+        XCTAssertTrue(joined.contains("-b:v:0 8000k"))
+        XCTAssertFalse(joined.contains("-crf:v:0"))
+        XCTAssertFalse(joined.contains("-preset:v:0"))
         XCTAssertFalse(joined.contains("-c:s:0"))
         XCTAssertFalse(plan.isLossless)
         // Audio still copies untouched during a subtitle burn-in.
@@ -124,5 +127,38 @@ final class ConversionArgumentBuilderTests: XCTestCase {
 
         XCTAssertFalse(joined.contains("-map 0:1"))
         XCTAssertFalse(joined.contains("mov_text"))
+    }
+
+    func testVideoToolboxUsesBitrateInsteadOfCRF() throws {
+        let plan = makePlan([stream(0, .video, "vp9")])
+
+        let args = try build(plan)
+        let joined = args.joined(separator: " ")
+
+        XCTAssertTrue(joined.contains("-c:v:0 h264_videotoolbox"))
+        XCTAssertTrue(joined.contains("-b:v:0 8000k"))
+        XCTAssertFalse(joined.contains("-crf"))
+        XCTAssertFalse(joined.contains("-preset"))
+    }
+
+    func testHEVCVideoToolboxUsesBitrateAndHVC1Tag() throws {
+        var settings = ConversionSettings()
+        settings.videoEncoder = .hevc
+        let plan = makePlan([stream(0, .video, "av1")], settings: settings)
+
+        let args = try build(plan)
+        let joined = args.joined(separator: " ")
+
+        XCTAssertTrue(joined.contains("-c:v:0 hevc_videotoolbox"))
+        XCTAssertTrue(joined.contains("-b:v:0 4000k"))
+        XCTAssertTrue(joined.contains("-tag:v:0 hvc1"))
+        XCTAssertFalse(joined.contains("-crf"))
+    }
+
+    func testLowerCRFIncreasesVideoToolboxBitrate() {
+        let lower = VideoEncoder.bitrateKbps(encoder: "h264_videotoolbox", crf: 12)
+        let higher = VideoEncoder.bitrateKbps(encoder: "h264_videotoolbox", crf: 18)
+
+        XCTAssertEqual(lower, higher * 2)
     }
 }

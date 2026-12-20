@@ -17,9 +17,20 @@ enum VideoEncoder: String, CaseIterable, Identifiable, Codable {
 
     var ffmpegEncoder: String {
         switch self {
-        case .h264: return "libx264"
-        case .hevc: return "libx265"
+        case .h264: return "h264_videotoolbox"
+        case .hevc: return "hevc_videotoolbox"
         }
+    }
+
+    /// VideoToolbox on iOS supports bitrate control, but not CRF or qscale.
+    /// Preserve the existing CRF-style setting as an approximate quality control:
+    /// CRF 18 maps to 8 Mbps for H.264 or 4 Mbps for HEVC, and every six-point
+    /// decrease doubles the bitrate. Values are clamped to a practical range.
+    static func bitrateKbps(encoder: String, crf: Int) -> Int {
+        let clampedCRF = min(51, max(0, crf))
+        let baseKbps = encoder == "hevc_videotoolbox" ? 4_000.0 : 8_000.0
+        let scaled = baseKbps * pow(2.0, Double(18 - clampedCRF) / 6.0)
+        return Int(min(50_000.0, max(500.0, scaled.rounded())))
     }
 }
 

@@ -14,7 +14,7 @@ struct SettingsView: View {
                         }
                     }
                     Stepper("Quality CRF: \(settings.settings.crf)", value: binding(\.crf), in: 0...51)
-                    Text("Lower CRF means higher quality; 18 is visually lossless for most content. Streams that can be copied always keep their original bits, whatever this setting says.")
+                    Text("VideoToolbox on iOS uses bitrate instead of CRF. The current setting maps to about \(estimatedBitrate) kbps; lower CRF values increase quality and file size. Streams that can be copied always keep their original bits.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -45,7 +45,7 @@ struct SettingsView: View {
                 }
 
                 Section("About") {
-                    Text("mkv2mp4 remuxes with FFmpeg. FFmpeg is licensed under LGPL v3.0; see the repository README for the source offer and integration notes.")
+                    Text("mkv2mp4 uses FFmpegKitNext with FFmpeg 9.0.3. The bundle is LGPL v3.0 with no GPL components; see the repository README for integration and license notes.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -57,6 +57,13 @@ struct SettingsView: View {
                 }
             }
         }
+    }
+
+    private var estimatedBitrate: Int {
+        VideoEncoder.bitrateKbps(
+            encoder: settings.settings.videoEncoder.ffmpegEncoder,
+            crf: settings.settings.crf
+        )
     }
 
     private func binding<Value>(

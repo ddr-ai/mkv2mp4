@@ -9,7 +9,7 @@ enum FFmpegError: LocalizedError, Equatable {
     var errorDescription: String? {
         switch self {
         case .unavailable:
-            return "FFmpeg is not linked into this build. Vendor an FFmpeg xcframework (see README) to enable conversion."
+            return "FFmpegKitNext is not linked. Resolve the FFmpegKitNext Swift package and regenerate the project."
         case .probeFailed(let message):
             return "ffprobe failed: \(message)"
         case .executionFailed(let message):
@@ -20,16 +20,16 @@ enum FFmpegError: LocalizedError, Equatable {
     }
 }
 
-/// Abstraction over the FFmpeg binary so the rest of the app (and all tests)
-/// never depend on a specific FFmpeg distribution.
+/// Abstraction over FFmpeg so the queue and decision engine remain independent
+/// of the specific FFmpegKitNext distribution.
 protocol FFmpegExecuting: AnyObject {
     func probe(file: URL) async throws -> MediaInfo
     func run(arguments: [String], duration: TimeInterval?, onProgress: @escaping (Double) -> Void) async throws
     func cancelAll()
 }
 
-/// Used when no FFmpeg framework is linked. The app still builds, launches and
-/// passes all engine tests; attempting a conversion explains how to fix it.
+/// Fallback for source configurations that deliberately omit the package.
+/// Normal app and CI builds link FFmpegKitNext through project.yml.
 final class StubFFmpegExecutor: FFmpegExecuting {
     func probe(file: URL) async throws -> MediaInfo {
         throw FFmpegError.unavailable
@@ -44,7 +44,7 @@ final class StubFFmpegExecutor: FFmpegExecuting {
 
 enum FFmpegLocator {
     static func makeExecutor() -> FFmpegExecuting {
-        #if canImport(FFmpegKit)
+        #if canImport(ffmpegkit) || canImport(FFmpegKit)
         return FFmpegKitExecutor()
         #else
         return StubFFmpegExecutor()
@@ -52,28 +52,42 @@ enum FFmpegLocator {
     }
 }
 
-#if canImport(FFmpegKit)
+#if canImport(ffmpegkit)
+import ffmpegkit
+#elseif canImport(FFmpegKit)
 import FFmpegKit
+#endif
 
-/// Executes FFmpeg through ffmpeg-kit / FFmpegKitNext (same Objective-C API).
-/// Works with any vendored xcframework whose module is named `FFmpegKit`.
-/// To use raw self-built FFmpeg libraries instead, write your own
-/// `FFmpegExecuting` conformer and return it from `FFmpegLocator`.
+#if canImport(ffmpegkit) || canImport(FFmpegKit)
+/// Executes FFmpeg and FFprobe through FFmpegKitNext's Objective-C API.
+/// Async callbacks keep probing and conversion off the caller's thread.
 final class FFmpegKitExecutor: FFmpegExecuting {
     func probe(file: URL) async throws -> MediaInfo {
         let command = "-v error -show_streams -show_format -of json " + Self.quote(file.path)
-        let session = FFprobeKit.execute(command)
-        guard
-            let output = session.getOutput(),
-            ReturnCode.isSuccess(session.getReturnCode())
-        else {
-            throw FFmpegError.probeFailed(session.getOutput() ?? "unknown error")
-        }
-        do {
-            let decoded = try JSONDecoder().decode(FFProbeResult.self, from: Data(output.utf8))
-            return MediaInfo(probe: decoded)
-        } catch {
-            throw FFmpegError.probeFailed(error.localizedDescription)
+        return try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<MediaInfo, Error>) in
+            FFprobeKit.executeAsync(
+                command,
+                withCompleteCallback: { session in
+                    guard
+                        let output = session.getOutput(),
+                        ReturnCode.isSuccess(session.getReturnCode())
+                    else {
+                        continuation.resume(
+                            throwing: FFmpegError.probeFailed(session.getOutput() ?? "unknown error")
+                        )
+                        return
+                    }
+                    do {
+                        let decoded = try JSONDecoder().decode(FFProbeResult.self, from: Data(output.utf8))
+                        continuation.resume(returning: MediaInfo(probe: decoded))
+                    } catch {
+                        continuation.resume(
+                            throwing: FFmpegError.probeFailed(error.localizedDescription)
+                        )
+                    }
+                },
+                withLogCallback: nil
+            )
         }
     }
 
@@ -84,26 +98,28 @@ final class FFmpegKitExecutor: FFmpegExecuting {
     ) async throws {
         let command = arguments.map(Self.quote).joined(separator: " ")
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-            FFmpegKit.executeAsync(command, { session in
-                let returnCode = session.getReturnCode()
-                if ReturnCode.isSuccess(returnCode) {
-                    continuation.resume()
-                } else if ReturnCode.isCancel(returnCode) {
-                    continuation.resume(throwing: FFmpegError.cancelled)
-                } else {
-                    continuation.resume(
-                        throwing: FFmpegError.executionFailed(session.getOutput() ?? "unknown error")
-                    )
-                }
-            }, nil, { statistics in
-                guard
-                    let duration = duration,
-                    duration > 0,
+            FFmpegKit.executeAsync(
+                command,
+                withCompleteCallback: { session in
+                    let returnCode = session.getReturnCode()
+                    if ReturnCode.isSuccess(returnCode) {
+                        continuation.resume()
+                    } else if ReturnCode.isCancel(returnCode) {
+                        continuation.resume(throwing: FFmpegError.cancelled)
+                    } else {
+                        continuation.resume(
+                            throwing: FFmpegError.executionFailed(session.getOutput() ?? "unknown error")
+                        )
+                    }
+                },
+                withLogCallback: nil,
+                withStatisticsCallback: { statistics in
+                    guard let duration = duration, duration > 0 else { return }
                     let time = statistics.getTime()
-                else { return }
-                let fraction = min(1.0, max(0.0, Double(time) / (duration * 1000.0)))
-                onProgress(fraction)
-            })
+                    let fraction = min(1.0, max(0.0, time / (duration * 1000.0)))
+                    onProgress(fraction)
+                }
+            )
         }
     }
 
@@ -111,7 +127,7 @@ final class FFmpegKitExecutor: FFmpegExecuting {
         FFmpegKit.cancel()
     }
 
-    /// ffmpeg-kit parses a single command string, so quote every argument.
+    /// FFmpegKit parses one command string, so quote every argument.
     private static func quote(_ argument: String) -> String {
         "'" + argument.replacingOccurrences(of: "'", with: "'\\''") + "'"
     }

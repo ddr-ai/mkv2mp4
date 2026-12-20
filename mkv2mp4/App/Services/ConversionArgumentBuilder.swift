@@ -27,7 +27,7 @@ enum ConversionArgumentBuilder {
         input: URL,
         output: URL,
         plan: ConversionPlan,
-        burnInEncoder: String = "libx264",
+        burnInEncoder: String = "h264_videotoolbox",
         burnInCRF: Int = 18
     ) throws -> [String] {
         let burnInSubtitle = plan.streamPlans.first { $0.subtitleAction == .burnIn }
@@ -55,12 +55,11 @@ enum ConversionArgumentBuilder {
                         "[0:v:0][0:\(burn.streamId)]overlay[mkv2mp4v]",
                         "-map", "[mkv2mp4v]"
                     ])
-                    codecs.append(contentsOf: [
-                        "-c:v:0", burnInEncoder,
-                        "-crf:v:0", String(burnInCRF),
-                        "-preset:v:0", "medium",
-                        "-pix_fmt:v:0", "yuv420p"
-                    ])
+                    codecs.append(contentsOf: videoCodecArguments(
+                        encoder: burnInEncoder,
+                        crf: burnInCRF,
+                        relative: 0
+                    ))
                 } else {
                     maps.append(contentsOf: ["-map", "0:\(stream.streamId)"])
                     if let action = stream.videoAction {
@@ -68,12 +67,11 @@ enum ConversionArgumentBuilder {
                         case .copy:
                             codecs.append(contentsOf: ["-c:v:\(relative)", "copy"])
                         case .reencode(let encoder, let crf):
-                            codecs.append(contentsOf: [
-                                "-c:v:\(relative)", encoder,
-                                "-crf:v:\(relative)", String(crf),
-                                "-preset:v:\(relative)", "medium",
-                                "-pix_fmt:v:\(relative)", "yuv420p"
-                            ])
+                            codecs.append(contentsOf: videoCodecArguments(
+                                encoder: encoder,
+                                crf: crf,
+                                relative: relative
+                            ))
                         }
                     }
                 }
@@ -136,6 +134,35 @@ enum ConversionArgumentBuilder {
         ])
         result.append(output.path)
         return result
+    }
+
+    private static func videoCodecArguments(
+        encoder: String,
+        crf: Int,
+        relative: Int
+    ) -> [String] {
+        var arguments = ["-c:v:\(relative)", encoder]
+
+        if encoder.hasSuffix("_videotoolbox") {
+            let bitrate = VideoEncoder.bitrateKbps(encoder: encoder, crf: crf)
+            arguments.append(contentsOf: [
+                "-b:v:\(relative)", "\(bitrate)k",
+                "-pix_fmt:v:\(relative)", "yuv420p"
+            ])
+            if encoder == "hevc_videotoolbox" {
+                // hvc1 improves playback compatibility across Apple platforms.
+                arguments.append(contentsOf: ["-tag:v:\(relative)", "hvc1"])
+            }
+            return arguments
+        }
+
+        // Retain support for software encoders in custom plans.
+        arguments.append(contentsOf: [
+            "-crf:v:\(relative)", String(crf),
+            "-preset:v:\(relative)", "medium",
+            "-pix_fmt:v:\(relative)", "yuv420p"
+        ])
+        return arguments
     }
 
     private static func appendMetadata(

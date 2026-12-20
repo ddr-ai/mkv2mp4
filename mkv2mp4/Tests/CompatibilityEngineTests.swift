@@ -50,7 +50,7 @@ final class CompatibilityEngineTests: XCTestCase {
         let plan = CompatibilityEngine.plan(for: info, settings: ConversionSettings())
 
         XCTAssertFalse(plan.isLossless)
-        XCTAssertEqual(plan.streamPlans[0].videoAction, .reencode(encoder: "libx264", crf: 18))
+        XCTAssertEqual(plan.streamPlans[0].videoAction, .reencode(encoder: "h264_videotoolbox", crf: 18))
         XCTAssertEqual(plan.streamPlans[1].audioAction, .reencodeAAC(bitrate: 256))
         let reencodeWarnings = plan.warnings.filter {
             if case .reencodeRequired = $0 { return true }
@@ -135,7 +135,7 @@ final class CompatibilityEngineTests: XCTestCase {
 
         let plan = CompatibilityEngine.plan(for: info, settings: settings)
 
-        XCTAssertEqual(plan.streamPlans[0].videoAction, .reencode(encoder: "libx265", crf: 18))
+        XCTAssertEqual(plan.streamPlans[0].videoAction, .reencode(encoder: "hevc_videotoolbox", crf: 18))
     }
 
     func testDataStreamsAreDroppedWithWarning() {
