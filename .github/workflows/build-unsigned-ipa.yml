@@ -52,6 +52,15 @@ jobs:
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
             build
 
+      - name: Verify FFmpeg frameworks are embedded
+        run: |
+          PRODUCTS="$RUNNER_TEMP/build/Build/Products/Release-iphoneos"
+          FRAMEWORKS="$PRODUCTS/mkv2mp4.app/Frameworks"
+          test -d "$FRAMEWORKS/ffmpegkit.framework"
+          test -d "$FRAMEWORKS/libavcodec.framework"
+          test -d "$FRAMEWORKS/libavformat.framework"
+          ls "$FRAMEWORKS"
+
       - name: Package unsigned IPA
         run: |
           PRODUCTS="$RUNNER_TEMP/build/Build/Products/Release-iphoneos"
