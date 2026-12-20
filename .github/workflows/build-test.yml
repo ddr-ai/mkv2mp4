@@ -21,7 +21,7 @@ jobs:
       - name: Select available iPhone simulator
         id: simulator
         run: |
-          udid=$(xcrun simctl list devices available | grep -m1 -E 'iPhone.*\([0-9A-F-]{36}\).*available' | sed -E 's/.*\(([0-9A-F-]{36})\).*/\1/' || true)
+          udid=$(xcrun simctl list devices available | sed -nE '/iPhone/ { s/.*\(([0-9A-Fa-f-]{36})\).*/\1/p; q; }')
           if [ -z "$udid" ]; then
             echo "::error::No available iPhone simulator found"
             xcrun simctl list devices available
