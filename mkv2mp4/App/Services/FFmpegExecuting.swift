@@ -65,8 +65,8 @@ final class FFmpegKitExecutor: FFmpegExecuting {
     func probe(file: URL) async throws -> MediaInfo {
         let arguments = ["-v", "error", "-show_streams", "-show_format", "-of", "json", file.path]
         return try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<MediaInfo, Error>) in
-            FFprobeKit.executeWithArgumentsAsync(
-                arguments,
+            FFprobeKit.execute(
+                withArgumentsAsync: arguments,
                 withCompleteCallback: { session in
                     guard let session = session else {
                         continuation.resume(
@@ -103,8 +103,8 @@ final class FFmpegKitExecutor: FFmpegExecuting {
         onProgress: @escaping (Double) -> Void
     ) async throws {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-            FFmpegKit.executeWithArgumentsAsync(
-                arguments,
+            FFmpegKit.execute(
+                withArgumentsAsync: arguments,
                 withCompleteCallback: { session in
                     guard let session = session else {
                         continuation.resume(
